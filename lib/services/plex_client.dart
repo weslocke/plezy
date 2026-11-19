@@ -4326,6 +4326,24 @@ class PlexClient
     }
     if (filters.isEmpty) return const [];
 
+    // Local patch: PMS never lists `label` in the section schema, neither in
+    // `Field` nor in the dropdown `Filter` list (checked against PMS with a
+    // labelled movie section), yet it evaluates `label=<id>`/`label!=<id>` and
+    // lists a section's labels at `/library/sections/{id}/label`. Plex Web
+    // offers Labels anyway, so it is added here like the file filter below.
+    if (_plexLabelledTypes.contains(typeId) && !filters.any((f) => f.filter.split('.').last == _plexLabelField)) {
+      filters.add(
+        MediaFilter(
+          filter: _plexLabelField,
+          filterType: MediaFilterType.tag,
+          key: _plexFilterValuesKey('tag', _plexLabelField, libraryId: libraryId, typeId: typeId),
+          title: t.libraries.filterCategories.label,
+          type: 'filter',
+          operators: const [LibraryFilterOperator.is_, LibraryFilterOperator.isNot],
+        ),
+      );
+    }
+
     // Undocumented but supported on movie and episode queries: a substring
     // match over the item's full file path, which is the only way to filter
     // by filename or folder. A show-type query answers 500 for it, so it is
@@ -4346,6 +4364,11 @@ class PlexClient
     }
     return filters;
   }
+
+  static const _plexLabelField = 'label';
+
+  /// Library types whose items carry Plex labels: movies, shows and artists.
+  static const _plexLabelledTypes = {PlexMetadataType.movie, PlexMetadataType.show, PlexMetadataType.artist};
 
   static LibraryFilterOperator? _plexOperatorFor(Object? key) => switch (key) {
     '=' => LibraryFilterOperator.is_,

@@ -163,6 +163,32 @@ void main() {
       expect(fields, isNot(contains(MediaFilterField.file)));
     });
 
+    // Local patch: PMS evaluates and lists labels but never publishes the field.
+    test('offers Labels, which the schema never lists, on movie and show sections', () async {
+      final client = metaClient((request) async {
+        if (request.url.path == '/library/sections/1/all') {
+          return http.Response(jsonEncode(_metaPayload()), 200, headers: {'content-type': 'application/json'});
+        }
+        if (request.url.path == '/library/sections/2/all') {
+          return http.Response(jsonEncode(_showMetaPayload()), 200, headers: {'content-type': 'application/json'});
+        }
+        return http.Response('not found', 404);
+      });
+      addTearDown(client.close);
+
+      final movies = await client.fetchLibraryFiltersWithValues('1', libraryKind: MediaKind.movie);
+      final label = movies.filters.singleWhere((f) => f.filter == 'label');
+      expect(label.title, 'Labels');
+      expect(label.key, '/library/sections/1/label?type=1');
+      expect(label.editorKind, FilterEditorKind.valueList);
+      expect(label.operators, [LibraryFilterOperator.is_, LibraryFilterOperator.isNot]);
+      // Added after the server's fields, before the file filter.
+      expect(movies.filters.last.filter, MediaFilterField.file);
+
+      final shows = await client.fetchLibraryFiltersWithValues('2', libraryKind: MediaKind.show);
+      expect(shows.filters.singleWhere((f) => f.filter == 'label').key, '/library/sections/2/label?type=2');
+    });
+
     test('falls back to the legacy filter listing when the server publishes no schema', () async {
       final paths = <String>[];
       final client = metaClient((request) async {
